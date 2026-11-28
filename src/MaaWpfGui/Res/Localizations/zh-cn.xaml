@@ -588,19 +588,13 @@
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomePlanningFailed">路线规划失败</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomePlanningRetryExhausted">路线重新规划次数已经用尽</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomePostMoveValidationFailed">移动后的状态校验失败</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomeScrapTradeAborted">秘境行商交易中止</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomeStateMachineDeadEnd">内部状态机错误</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomeStrategyCompleted">本局策略目标已经完成</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomeTaskEventFailed">节点结果处理失败</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomeTransactionProposalFailed">无法准备本次移动</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.OutcomeUnknown">肉鸽出现异常</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.RoutingDecision">第 {0} 层｜行动力 {1}→{2}｜{3}至 {4}｜安全余量 {5}</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedInventoryIncomplete">秘境行商持有物清点失败，停止交易并离店</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedMarketUnavailable">秘境行商的物品数据不可用，跳过交易并离店</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedPageSwitchFailed">秘境行商买入与出售页面切换失败，停止交易并离店</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedSaleFailed">秘境行商出售「{0}」未得到确认，停止交易并离店</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedSaleSearchFailed">秘境行商出售列表查找失败，停止交易并离店</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedSellBackSearchFailed">秘境行商未能找到要卖回的「{0}」，停止交易并离店</system:String>
-    <system:String x:Key="Asst.Roguelike.BlackFlow.ScrapTradeAbortedUnknown">秘境行商交易出现异常，停止交易并离店</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.StartRunCompleted">开局目标已满足，已退出并保留这一局</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.StartRunPrepared">开局准备已完成</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.StartRunPreparedReason">已到达第三层，将按目标难度和分队开启下一局</system:String>
@@ -637,6 +631,13 @@
     <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationPlanningRetryExhausted">预览反复改变可选路线，已经超过重新规划次数</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationRecoveryPortUnavailable">地图恢复接口不可用</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapShopNeverReached">没有到达秘境行商，本局结束</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradeInventoryIncomplete">持有物清点失败</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradeMarketUnavailable">物品数据不可用</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradePageSwitchFailed">买入与出售页面切换失败</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradePurchaseFailed">购买确认框没有出现</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradeSaleFailed">出售未得到确认</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradeSaleSearchFailed">出售列表查找失败</system:String>
+    <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationScrapTradeSellBackSearchFailed">要卖回的物品查找失败</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationStrategyTerminalReached">已经抵达策略终点</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.TerminationUnknown">如需反馈请前往 ｢{key=Settings.Title} - {key=Settings.IssueReport.Title}｣</system:String>
     <system:String x:Key="Asst.Roguelike.BlackFlow.WarningIdentityConflict">预览显示的节点类型与当前地图不一致</system:String>
@@ -836,6 +837,7 @@
     <system:String x:Key="Connection.Config.General">通用模式</system:String>
     <system:String x:Key="Connection.Config.GeneralWithoutScreencapErr">通用模式（屏蔽异常输出）</system:String>
     <system:String x:Key="Connection.Config.LDPlayer">雷电模拟器</system:String>
+    <system:String x:Key="Connection.Config.ModAVD">ModAVD</system:String>
     <system:String x:Key="Connection.Config.MuMu">MuMu 模拟器</system:String>
     <system:String x:Key="Connection.Config.MuMuArm">MuMu 模拟器（Windows ARM）</system:String>
     <system:String x:Key="Connection.Config.Nox">夜神模拟器</system:String>
@@ -878,6 +880,13 @@ C:\leidian\LDPlayer9
     <system:String x:Key="Connection.LdPlayer.ManualSetIndex">手动填写 ｢{key=Connection.LdPlayer.Index}｣</system:String>
     <system:String x:Key="Connection.LdPlayer.OpenglMissing">在所选 LDPlayer 路径中未找到 ldopengl64.dll，请确认安装目录。</system:String>
     <system:String x:Key="Connection.Lost">连接已断开</system:String>
+    <system:String x:Key="Connection.ModAVD.ExtrasNotEnabledMessage">ModAVD 截图增强未生效，请在 ｢{key=Settings.Title} - {key=Settings.Connection.Title} - {key=Connection.Config}｣ 检查 ModAVD 根目录和连接地址</system:String>
+    <system:String x:Key="Connection.ModAVD.LibraryMissing" xml:space="preserve">在所选 ModAVD 根目录中未找到 extras\modavd_extras.dll。
+ModAVD 0.39.0 起的发布包自带这个库，请先更新 ModAVD；也可以从 https://github.com/ModAVD/ModAVDExtras/releases 下载 modavd_extras.dll，放到 ModAVD 根目录（ModAVD.exe 所在目录）的 extras 文件夹中。</system:String>
+    <system:String x:Key="Connection.ModAVD.RootPath">ModAVD 根目录</system:String>
+    <system:String x:Key="Connection.ModAVD.RootPath.Tip" xml:space="preserve">ModAVD 根目录即 ModAVD.exe 所在的目录。MAA 会通过其中的 extras\modavd_extras.dll 直接读取模拟器画面，不经过 ADB。
+实例由连接地址确定，例如 127.0.0.1:20001 或 emulator-20000（adb 端口 = 控制台端口 + 1），不需要填写实例编号。
+留空则只用 ADB 截图；触控照常使用下方选择的触控模式。</system:String>
     <system:String x:Key="Connection.MuMu.BridgeConnection">MuMu 网络桥接模式</system:String>
     <system:String x:Key="Connection.MuMu.BridgeConnection.Tip">除非你知道自己在做什么，否则不要启用此选项</system:String>
     <system:String x:Key="Connection.MuMu.EmulatorPath">MuMu 安装路径</system:String>
@@ -932,6 +941,7 @@ C:\Program Files\Netease\MuMuPlayer。
     <system:String x:Key="Connection.TouchMode.MaaFwAdb">MaaFwAdb（实验功能）</system:String>
     <system:String x:Key="Connection.TouchMode.MaaTouch">MaaTouch（实验功能）</system:String>
     <system:String x:Key="Connection.TouchMode.MiniTouch">Minitouch（默认）</system:String>
+    <system:String x:Key="Connection.TouchMode.ModAvdExtras">ModAVD 触控（实验功能）</system:String>
     <system:String x:Key="Connection.TouchMode.MumuExtras">MuMu 触控增强（实验功能）</system:String>
     <system:String x:Key="Connection.TouchMode.Tip" xml:space="preserve">ADB Input 仅用于兼容系统版本过低的实体机设备，能用其他模式时不要选择。&#10;ADB Input 的滑动容易拖飞，为此滑动速度会设置得非常慢，且滑动距离与其他模式不同，需要精确控制坐标的场景下无法使用。&#10;&#10;MaaFwAdb 不支持额外滑动，依赖额外滑动防止拖飞的页面在该模式下会拖飞。&#10;额外滑动是主滑动结束后沿垂直方向追加一小段的 ｢刹车｣ 滑动（轨迹类似拐 90° 的 L 形），用于抵消列表惯性。</system:String>
     <system:String x:Key="Connection.TryToReconnectByAdb">正在尝试重连</system:String>
@@ -2513,7 +2523,9 @@ HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settin
 
 在大地图打开 RA-4，右下角出现 ｢开启建设｣ 时启动任务，即可自动循环
 
-注意：如果已解锁开局额外携带物品的相关科技，请将基地内会导致开局额外携带物品的设施拆除，如食品供给站、饮品供给站、兽栏等
+注意：
+1. 如果已解锁开局额外携带物品的相关科技，请将基地内会导致开局额外携带物品的设施拆除，如食品供给站、饮品供给站、兽栏等
+2. 需要保证游戏和模拟器帧率为 60 帧，否则可能出现滑动异常导致任务出错
 
 任务流程：使用筹划经营策略给予的赤金解锁区域，使用维什戴尔完成击杀 boss 任务</system:String>
     <system:String x:Key="Toolbox.MiniGame.Reclamation.TalesInSave.Tip" xml:space="preserve">有存档通过制造刷点数：
@@ -2545,6 +2557,41 @@ HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settin
     <system:String x:Key="Toolbox.MiniGame.SecretFront.Event2">游侠</system:String>
     <system:String x:Key="Toolbox.MiniGame.SecretFront.Event3">诡影迷踪</system:String>
     <system:String x:Key="Toolbox.MiniGame.SecretFront.Tip" xml:space="preserve">在选小队界面开始，如有存档须手动删除。&#10;第一次打自己看完把教程关了。&#10;推荐勾选游戏内 ｢继承上一支队伍发回的数据｣</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol">{key=Toolbox.MiniGame.SPA}</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Alliance.Tip">该赛季未开放，无法使用</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Cleared">本局通关</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.ClosedTheme">活动未开放</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Failed">本局失败</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Mode">模式</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Mode.Badge">刷角标（完整通关）</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Mode.Score">刷分（放生速通）</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Regulation.PC.Tip">PC 端需额外在游戏设置 ｢按键｣ 中关闭 ｢特殊玩法键位｣ 的快捷键显示。</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Regulation.Tip.Badge" xml:space="preserve">请使用卫戍默认主题 UI，在有 ｢极速模拟｣ 的活动主界面启动任务。已有存档时，请先手动放弃。
+MAA 会选择未达标的策略（不包含 ｢极速模拟｣ 无法使用的策略），并打完每一局。
+
+本模式最多可借用 30 名助战干员。
+建议先借齐商店优先名单中的干员（见下），再借齐 VI 阶输出干员，名额允许时也尽量借齐 V 阶输出干员，可提高通过率。
+
+MAA 会从自选编队中每阶选 2 名六星干员，优先顺序如下：
+{0}
+
+商店满级后，优先购买以下干员：
+{1}
+其余干员按以下顺序购买：
+自选 VI 阶 → 自选 V 阶 → 普通 VI 阶 → 账号替补（自有干员不足时由游戏提供）→ 普通 V 阶。</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Regulation.Tip.Score" xml:space="preserve">在活动主界面（有 ｢极速模拟｣ 处）开始任务
+需要使用卫戍默认主题 UI
+在有存档时需要先手动放弃
+不干预对局，快速过回合刷等级奖励</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Runs">通关局数</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.SettlementLog">{0}，已通关 {1}/{2}</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.StrategyLog">{0}：通过 {1}/{2}</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Target">角标目标</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Target.Color">彩色角标（通关 6 次）</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Target.Gold">金色角标（通关 3 次）</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Theme">卫戍协议主题</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Theme.Alliance">盟约</system:String>
+    <system:String x:Key="Toolbox.MiniGame.StrongholdProtocol.Theme.Regulation">规程</system:String>
     <system:String x:Key="Toolbox.MiniGame.TL.WartimePressCommittee">战时新闻委员会</system:String>
     <system:String x:Key="Toolbox.MiniGame.TL.WartimePressCommittee.Tip" xml:space="preserve">请从活动报纸选择界面（可见报纸名称与 ｢开始组版｣ 按钮）的状态开始。</system:String>
     <system:String x:Key="Toolbox.MiniGame.Title">牛杂</system:String>

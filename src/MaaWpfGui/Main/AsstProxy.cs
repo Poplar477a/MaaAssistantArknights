@@ -36,6 +36,7 @@ using System.Windows.Threading;
 using HandyControl.Data;
 using MaaWpfGui.Configuration.Factory;
 using MaaWpfGui.Configuration.Single.MaaTask;
+using MaaWpfGui.Configuration.Single.Settings;
 using MaaWpfGui.Constants;
 using MaaWpfGui.Constants.Enums;
 using MaaWpfGui.Extensions;
@@ -200,6 +201,11 @@ public class AsstProxy
     private static void AsstSetConnectionExtrasLdPlayer(string extras)
     {
         AsstSetConnectionExtras("LDPlayer", extras);
+    }
+
+    private static void AsstSetConnectionExtrasModAvd(string extras)
+    {
+        AsstSetConnectionExtras("ModAVD", extras);
     }
 
     private static unsafe AsstTaskId AsstAppendTask(AsstHandle handle, string type, string taskParams)
@@ -1358,6 +1364,18 @@ public class AsstProxy
                             }
 
                             break;
+
+                        case ConnectConfig.ModAVD:
+                            // 根目录为空时只用 ADB 截图，不提示
+                            if (SettingsViewModel.ConnectSettings.ExtraConfig is ModAvdExtra { RootPath: not "" } && method != "ModAvdExtras")
+                            {
+                                var modAvdExtrasMsg = LocalizationHelper.GetString("Connection.ModAVD.ExtrasNotEnabledMessage");
+                                Instances.TaskQueueViewModel.AddLog(modAvdExtrasMsg, UiLogColor.Error);
+                                Instances.CopilotViewModel.AddLog(modAvdExtrasMsg, UiLogColor.Error, showTime: false);
+                                needToStop = true;
+                            }
+
+                            break;
                     }
 
                     fastestScreencapStringBuilder.Insert(0, LocalizationHelper.GetStringFormat("Asst.Connection.FastestWayToScreencap", costString, method));
@@ -1484,7 +1502,7 @@ public class AsstProxy
                 default:
                     {
                         // 高配电脑未开截图增强时耗时也常在 100ms 以上，此档不告警，仅提示可优化
-                        if (avgInt >= 100 && SettingsViewModel.ConnectSettings.ScreencapMethod is not ("MumuExtras" or "LDExtras"))
+                        if (avgInt >= 100 && SettingsViewModel.ConnectSettings.ScreencapMethod is not ("MumuExtras" or "LDExtras" or "ModAvdExtras"))
                         {
                             AddLog(LocalizationHelper.GetStringFormat("Asst.Connection.FastestWayToScreencap.InfoTip", avgInt), UiLogColor.Info);
                         }
@@ -3111,6 +3129,32 @@ public class AsstProxy
                     UiLogColor.Info);
                 break;
 
+            case "StrongholdStrategy":
+                // 选定策略：策略名与当前通过次数/目标
+                Instances.TaskQueueViewModel.AddLog(
+                    LocalizationHelper.GetStringFormat(
+                        "Toolbox.MiniGame.StrongholdProtocol.StrategyLog",
+                        subTaskDetails?["name"]?.ToString() ?? string.Empty,
+                        (int)(subTaskDetails?["passed"] ?? 0),
+                        (int)(subTaskDetails?["target"] ?? 0)),
+                    UiLogColor.Info);
+                break;
+
+            case "StrongholdSettlement":
+                {
+                    bool cleared = subTaskDetails?["cleared"]?.ToObject<bool>() ?? false;
+                    Instances.TaskQueueViewModel.AddLog(
+                        LocalizationHelper.GetStringFormat(
+                            "Toolbox.MiniGame.StrongholdProtocol.SettlementLog",
+                            LocalizationHelper.GetString(cleared
+                                ? "Toolbox.MiniGame.StrongholdProtocol.Cleared"
+                                : "Toolbox.MiniGame.StrongholdProtocol.Failed"),
+                            (int)(subTaskDetails?["progress"] ?? 0),
+                            (int)(subTaskDetails?["total"] ?? 0)),
+                        cleared ? UiLogColor.Success : UiLogColor.Warning);
+                    break;
+                }
+
             case "AutoRaisePotentialProgress":
                 {
                     int current = (int)(subTaskDetails?["current"] ?? 0);
@@ -3630,6 +3674,10 @@ public class AsstProxy
         {
             AsstSetConnectionExtrasLdPlayer(ldPlayer.Config);
         }
+        else if (SettingsViewModel.ConnectSettings.ExtraConfig is ModAvdExtra modAvd)
+        {
+            AsstSetConnectionExtrasModAvd(modAvd.Config);
+        }
 
         switch (SettingsViewModel.ConnectSettings.ConnectConfig)
         {
@@ -3859,6 +3907,9 @@ public class AsstProxy
         /// <summary>生息演算</summary>
         Reclamation,
 
+        /// <summary>卫戍协议</summary>
+        StrongholdProtocol,
+
         /// <summary>更新用户数据</summary>
         UserDataUpdate,
 
@@ -4080,6 +4131,29 @@ public class AsstProxy
     {
         var (isSuccess, _) = AsstAppendTaskWithEncoding(TaskType.Reclamation, task);
         return isSuccess;
+    }
+
+    /// <summary>
+    /// 启动卫戍协议极速模拟。
+    /// </summary>
+    /// <param name="mode">badge / score。</param>
+    /// <param name="season">卫戍协议赛季主题（仅 badge）。</param>
+    /// <param name="target">角标目标通关次数（3 金 / 6 彩，仅 badge）。</param>
+    /// <param name="runs">目标通关局数。</param>
+    /// <param name="attempts">总局数上限，0 不限（仅 badge）。</param>
+    /// <returns>是否成功启动。</returns>
+    public bool AsstStrongholdProtocol(string mode, StrongholdProtocolSeason season, int target, int runs, int attempts = 0)
+    {
+        var task = new AsstStrongholdProtocolTask {
+            Mode = mode,
+            Season = season,
+            Target = target,
+            Runs = runs,
+            Attempts = attempts,
+        };
+
+        var (isSuccess, _) = AsstAppendTaskWithEncoding(TaskType.StrongholdProtocol, task);
+        return isSuccess && AsstStart();
     }
 
     /// <summary>
