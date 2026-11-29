@@ -1,0 +1,24 @@
+name: Release permission check
+
+on:
+  push:
+    branches:
+      - test/release-permission
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    name: Create empty prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: permission-check-${{ github.run_number }}
+          name: Permission check ${{ github.run_number }}
+          prerelease: true
+          body: |
+            Temporary permission check release.
