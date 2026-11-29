@@ -1,0 +1,88 @@
+name: Test OpenVINO nightly packaging
+
+on:
+  push:
+    branches:
+      - test/nightly-openvino-extension
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    name: Build and package OpenVINO extension
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          show-progress: false
+
+      - name: Fetch submodules
+        shell: bash
+        run: bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MaaUtils
+
+      - name: Bootstrap MaaDeps
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python tools/maadeps-download.py x64-windows
+
+      - name: Install OpenVINO SDK
+        run: python -m pip install --no-deps --target openvino-sdk openvino==2026.1.0
+
+      - name: Configure with OpenVINO
+        run: |
+          cmake -B build --preset windows-publish-x64 -DBUILD_WPF_GUI=OFF -DMAA_HASH_VERSION='v9.9.9-test' -DOpenVINO_DIR="$env:GITHUB_WORKSPACE/openvino-sdk/openvino/cmake"
+
+      - name: Verify install-root purge script
+        run: |
+          New-Item -ItemType Directory -Path fake-install/extensions/openvino -Force | Out-Null
+          Set-Content -LiteralPath fake-install/openvino.dll -Value 'fake'
+          Set-Content -LiteralPath fake-install/tbb12.dll -Value 'fake'
+          Set-Content -LiteralPath fake-install/openvino_intel_cpu_plugin.dll -Value 'fake'
+          Set-Content -LiteralPath fake-install/extensions/openvino/openvino.dll -Value 'keep'
+          cmake -DCMAKE_INSTALL_PREFIX="$env:GITHUB_WORKSPACE/fake-install" -P build/src/MaaCore/purge_openvino_runtime.cmake
+          if (Test-Path -LiteralPath fake-install/openvino.dll) { throw 'openvino.dll was not purged' }
+          if (Test-Path -LiteralPath fake-install/tbb12.dll) { throw 'tbb12.dll was not purged' }
+          if (Test-Path -LiteralPath fake-install/openvino_intel_cpu_plugin.dll) { throw 'openvino plugin was not purged' }
+          if (-not (Test-Path -LiteralPath fake-install/extensions/openvino/openvino.dll)) { throw 'extensions/openvino must be preserved' }
+          'install-root purge: PASS' | Tee-Object -FilePath check.txt -Append
+
+      - name: Build MaaOpenVino extension
+        run: |
+          cmake --build build --target MaaOpenVino --config RelWithDebInfo --parallel $env:NUMBER_OF_PROCESSORS
+
+      - name: Package extension
+        run: |
+          New-Item -ItemType Directory -Path openvino-pack/extensions -Force | Out-Null
+          Copy-Item build/bin/RelWithDebInfo/extensions/openvino openvino-pack/extensions/ -Recurse -Force
+          Compress-Archive -Path openvino-pack/extensions -DestinationPath "MAA-OpenVINO-v9.9.9-test-win-x64.zip" -Force
+
+          @'
+          import json
+          import os
+          import zipfile
+
+          zip_path = "MAA-OpenVINO-v9.9.9-test-win-x64.zip"
+          with zipfile.ZipFile(zip_path) as zf:
+              names = zf.namelist()
+              assert names, "empty zip"
+              assert all(name.startswith("extensions/openvino/") for name in names), names
+              manifest = json.loads(zf.read("extensions/openvino/manifest.json"))
+              print(f"entries={len(names)}")
+              print("size_mb=%.1f" % (os.path.getsize(zip_path) / 1024 / 1024))
+              print("manifest=" + json.dumps(manifest, ensure_ascii=False))
+              print("\n".join(names))
+          '@ | Set-Content -LiteralPath check_zip.py -Encoding UTF8
+          python check_zip.py | Tee-Object -FilePath check.txt -Append
+
+      - name: Upload test artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openvino-extension-test
+          path: |
+            MAA-OpenVINO-v9.9.9-test-win-x64.zip
+            check.txt
+          if-no-files-found: error
