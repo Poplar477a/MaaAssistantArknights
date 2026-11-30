@@ -2,12 +2,14 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "Config/BackendPlugin.h"
 #include "Config/GpuDeviceSelector.h"
 #include "MaaOpenVinoApi.h"
 
@@ -116,44 +118,8 @@ private:
     uint32_t m_npu_driver_version = 0;
     std::string m_npu_device_name;
 
-    using FnAbiVersion = uint32_t (*)();
-    using FnInit = int32_t (*)(const char*, const char*);
-    using FnShutdown = void (*)();
-    using FnProbe = int32_t (*)(const char*, const char*);
-    using FnNpuInfo = int32_t (*)(uint32_t*, char*, size_t);
-    using FnNpuUnavailable = int32_t (*)();
-    using FnMarkNpuUnavailable = void (*)(const char*);
-    using FnNpuLockAcquire = MaaOvStatus (*)(uint32_t);
-    using FnNpuLockRelease = void (*)();
-    using FnCompileStatic = MaaOvStatus (*)(
-        const char*,
-        const char*,
-        const char*,
-        const int64_t*,
-        size_t,
-        MaaOvModelHandle*,
-        char*,
-        size_t,
-        char*,
-        size_t);
-    using FnInfer =
-        MaaOvStatus (*)(MaaOvModelHandle, const MaaOvTensorView*, MaaOvOutputBuffer*, int32_t, char*, size_t);
-    using FnOutputFree = void (*)(MaaOvOutputBuffer*);
-    using FnReleaseModel = void (*)(MaaOvModelHandle, int32_t);
-
-    FnAbiVersion m_abi_version = nullptr;
-    FnInit m_init = nullptr;
-    FnShutdown m_shutdown = nullptr;
-    FnProbe m_probe = nullptr;
-    FnNpuInfo m_npu_info = nullptr;
-    FnNpuUnavailable m_npu_unavailable = nullptr;
-    FnMarkNpuUnavailable m_mark_npu_unavailable = nullptr;
-    FnNpuLockAcquire m_npu_lock_acquire = nullptr;
-    FnNpuLockRelease m_npu_lock_release = nullptr;
-    FnCompileStatic m_compile_static = nullptr;
-    FnInfer m_infer = nullptr;
-    FnOutputFree m_output_free = nullptr;
-    FnReleaseModel m_release_model = nullptr;
+    std::unique_ptr<BackendPlugin> m_backend;
+    BackendApi m_api;
 
     void* m_module = nullptr;
     std::vector<void*> m_preloaded_modules;
