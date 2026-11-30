@@ -143,22 +143,6 @@ bool asst::RoguelikeSettlementTaskPlugin::wait_for_whole_page()
         if (matcher.analyze()) {
             return true;
         }
-
-        // 战斗失败后可能先停在“假说辑录”升级页，底部白色对勾会遮挡结算页。
-        // 先点掉这个确认按钮，再继续等待结算页；否则会一直匹配不到结算模板。
-        const std::string level_up_task = m_config->get_theme() + "@Roguelike@LevelUpConfirm";
-        if (Task.contains(level_up_task)) {
-            Matcher level_up_matcher(image);
-            level_up_matcher.set_task_info(level_up_task);
-            if (level_up_matcher.analyze()) {
-                Log.info(__FUNCTION__, "LevelUpConfirm matched, click and retry");
-                ctrler()->click(level_up_matcher.get_result().rect);
-                ++retry;
-                sleep(Config.get_options().task_delay);
-                continue;
-            }
-        }
-
         Log.error(__FUNCTION__, "RoguelikeSettlementConfirm match failed, retry:", retry);
         ++retry;
         sleep(Config.get_options().task_delay);
