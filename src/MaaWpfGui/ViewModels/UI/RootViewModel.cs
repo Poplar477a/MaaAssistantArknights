@@ -217,9 +217,9 @@ public class RootViewModel : Conductor<Screen>.Collection.OneActive
         {
             MessageBoxHelper.Show(
                 LocalizationHelper.GetStringFormat("VersionUpdate.VersionMismatch", uiVersion, coreVersion),
-                LocalizationHelper.GetString("Common.Error"),
-                iconKey: ResourceToken.FatalGeometry,
-                iconBrushKey: ResourceToken.DangerBrush);
+                LocalizationHelper.GetString("Common.Warning"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

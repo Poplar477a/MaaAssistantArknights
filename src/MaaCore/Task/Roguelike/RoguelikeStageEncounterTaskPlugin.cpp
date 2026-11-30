@@ -74,7 +74,7 @@ bool asst::RoguelikeStageEncounterTaskPlugin::_run()
 
     const std::string themed_ocr_task = theme + "@Roguelike@StageEncounterOcr";
     const auto event_name_task_ptr =
-        Task.get(themed_ocr_task) != nullptr ? Task.get(themed_ocr_task) : Task.get("Roguelike@StageEncounterOcr");
+        Task.contains(themed_ocr_task) ? Task.get(themed_ocr_task) : Task.get("Roguelike@StageEncounterOcr");
     sleep(event_name_task_ptr->pre_delay);
 
     if (need_exit()) {
