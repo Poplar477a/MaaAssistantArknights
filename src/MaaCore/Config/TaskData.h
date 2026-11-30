@@ -111,6 +111,7 @@ public:
     bool lazy_parse(const json::value& json);
 
     TaskPtr get(std::string_view name);
+    bool contains(std::string_view name) const;
 
     template <typename TargetTaskInfoType>
     requires(

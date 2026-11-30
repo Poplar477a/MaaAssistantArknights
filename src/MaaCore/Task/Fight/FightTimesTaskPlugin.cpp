@@ -84,8 +84,7 @@ bool asst::FightTimesTaskPlugin::_run()
         return true;
     }
 
-    const auto& flag_task = Task.get("FightSeries-OldMethodFlag");
-    bool is_new_series_list = flag_task == nullptr;
+    bool is_new_series_list = !Task.contains("FightSeries-OldMethodFlag");
 
     if (m_series == -1) { // 禁用切换
     }

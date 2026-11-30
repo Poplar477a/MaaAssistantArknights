@@ -67,6 +67,12 @@ asst::TaskPtr asst::TaskData::get(std::string_view name_view)
     }
 }
 
+bool asst::TaskData::contains(std::string_view name_view) const
+{
+    // 只检查显式定义的资源任务；不触发隐式任务生成，也不产生缺失任务日志。
+    return m_json_all_tasks_info.contains(std::string(name_view));
+}
+
 bool asst::TaskData::lazy_parse(const json::value& json)
 {
     LogTraceFunction;

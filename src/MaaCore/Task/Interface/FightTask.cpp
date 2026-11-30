@@ -92,7 +92,7 @@ bool asst::FightTask::set_params(const json::value& params)
 
     m_fight_times_prt->set_fight_times(times);
 
-    bool is_new_series_list = Task.get("FightSeries-OldMethodFlag") == nullptr;
+    bool is_new_series_list = !Task.contains("FightSeries-OldMethodFlag");
     if (series < -1 || (series > 10 && is_new_series_list) || (series > 6 && !is_new_series_list)) {
         Log.error("Invalid series");
         return false;
