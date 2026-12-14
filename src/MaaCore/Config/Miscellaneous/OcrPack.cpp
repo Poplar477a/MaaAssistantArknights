@@ -9,14 +9,7 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
-#include <fstream>
-#include <map>
-#include <mutex>
-#include <ranges>
-#include <set>
-#include <span>
 #include <stdexcept>
-#include <string>
 #include <thread>
 #include <unordered_map>
 
@@ -36,6 +29,14 @@ MAA_SUPPRESS_CV_WARNINGS_END
 #include "Utils/Logger.hpp"
 #include "Utils/Platform.hpp"
 #include "Utils/StringMisc.hpp"
+
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <ranges>
+#include <set>
+#include <span>
+#include <string>
 
 namespace asst
 {
