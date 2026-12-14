@@ -317,10 +317,17 @@ std::string query_exec_device_summary(ov::Core& core, const ov::CompiledModel& c
     return execution + " [" + full_name + "]";
 }
 
-ov::AnyMap build_compile_props(const RuntimeState& st, const char* cache_subdir_utf8)
+ov::AnyMap build_compile_props(const RuntimeState& st, const char* cache_subdir_utf8, [[maybe_unused]] bool npu)
 {
     ov::AnyMap props;
     props.emplace(ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
+#ifdef _WIN32
+    // OpenVINO 2026.1 retains a handle per NPU cache import on Windows.
+    // Leave caching to the driver, including for capability probes.
+    if (npu) {
+        return props;
+    }
+#endif
     if (!st.cache_root.empty() && cache_subdir_utf8 && cache_subdir_utf8[0] != '\0' &&
         is_safe_cache_subdir(cache_subdir_utf8)) {
         const auto subdir = st.cache_root / path_from_utf8(cache_subdir_utf8);
@@ -363,7 +370,7 @@ bool run_probe_sync(RuntimeState& st, const std::string& device, const std::file
         {
             std::lock_guard core_lock(st.core_mutex);
             plugins_xml = st.plugins_xml;
-            props = build_compile_props(st, "onnx");
+            props = build_compile_props(st, "onnx", npu);
         }
 
         // Use a standalone ov::Core for model compile probe so a timed-out probe never holds st.core_mutex.
@@ -779,7 +786,7 @@ MaaBackendStatus compile_static(
             {
                 std::lock_guard core_lock(st.core_mutex);
                 auto& core = maa_openvino_detail::ensure_core_locked(st);
-                const auto props = maa_openvino_detail::build_compile_props(st, cache_subdir_utf8);
+                const auto props = maa_openvino_detail::build_compile_props(st, cache_subdir_utf8, is_npu);
                 const auto model_path = maa_openvino_detail::path_from_utf8(model_path_utf8);
                 auto model = core.read_model(maa_openvino_detail::utf8_from_path(model_path));
                 if (!model || model->inputs().empty()) {

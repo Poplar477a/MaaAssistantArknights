@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -67,6 +68,10 @@ public:
 
     static OpenVinoPlugin& instance();
 
+    static void notify_process_exit() noexcept { s_exiting.store(true, std::memory_order_relaxed); }
+
+    static bool process_exiting() noexcept { return s_exiting.load(std::memory_order_relaxed); }
+
     Status status();
     bool is_installed();
     bool ensure_loaded();
@@ -112,6 +117,7 @@ private:
     bool ensure_loaded_locked();
     [[nodiscard]] bool is_npu_driver_outdated_locked() const noexcept;
 
+    inline static std::atomic_bool s_exiting { false };
     mutable std::mutex m_mutex;
     Status m_status = Status::NotChecked;
     uint32_t m_npu_driver_version = 0;

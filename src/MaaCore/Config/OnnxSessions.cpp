@@ -402,11 +402,7 @@ void OnnxSessions::ensure_created_locked(const std::string& name)
     if (m_ov_models.contains(name)) {
         const auto& slot = m_ov_models.at(name);
         if (slot->is_npu && OpenVinoPlugin::instance().npu_unavailable()) {
-            retire_ov_slot_locked(
-                name,
-                slot,
-                m_session_users.contains(name),
-                OpenVinoPlugin::instance().npu_unavailable());
+            retire_ov_slot_locked(name, slot, m_session_users.contains(name), true);
             m_ov_models.erase(name);
         }
         else {

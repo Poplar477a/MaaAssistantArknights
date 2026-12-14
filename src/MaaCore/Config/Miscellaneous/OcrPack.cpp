@@ -375,7 +375,7 @@ OcrPack::~OcrPack()
         (void)m_impl->ocr.release();
     }
 
-    if (m_ov_active) {
+    if (m_ov_active && !OpenVinoPlugin::process_exiting()) {
         release_openvino();
     }
 }

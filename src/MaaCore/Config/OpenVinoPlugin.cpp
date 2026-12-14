@@ -35,6 +35,9 @@ namespace asst
 
 OpenVinoPlugin::OutputBuffer::~OutputBuffer()
 {
+    if (!m_buf.data || process_exiting()) {
+        return;
+    }
     auto& plugin = OpenVinoPlugin::instance();
     if (plugin.m_api.output_free) {
         plugin.m_api.output_free(&m_buf);
