@@ -91,6 +91,7 @@ def decode_error(buf: ctypes.Array[ctypes.c_char]) -> str:
 def safe_filename(value: str) -> bool:
     return (
         bool(value)
+        and "\x00" not in value
         and value not in {".", ".."}
         and not any(ch in value for ch in "/\\:")
     )

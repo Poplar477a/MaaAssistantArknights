@@ -5,9 +5,18 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
+#include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <ranges>
+#include <set>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <unordered_map>
 
@@ -20,24 +29,13 @@ MAA_SUPPRESS_CV_WARNINGS_BEGIN
 #include "fastdeploy/vision/ocr/ppocr/dbdetector.h"
 #include "fastdeploy/vision/ocr/ppocr/ppocr_v6.h"
 #include "fastdeploy/vision/ocr/ppocr/recognizer.h"
+#include "fastdeploy/vision/ocr/ppocr/utils/ocr_utils.h"
 MAA_SUPPRESS_CV_WARNINGS_END
 
 #include "Utils/Demangle.hpp"
 #include "Utils/Logger.hpp"
 #include "Utils/Platform.hpp"
 #include "Utils/StringMisc.hpp"
-#include <array>
-#include <cmath>
-#include <cstring>
-#include <fstream>
-#include <map>
-#include <mutex>
-#include <ranges>
-#include <set>
-#include <span>
-#include <string>
-
-#include "db_postprocess.h"
 
 namespace asst
 {
@@ -65,7 +63,6 @@ struct DetInputScratch
     cv::Mat float_image;
     cv::Mat normalised;
     std::vector<cv::Mat> channels { 3 };
-    cv::Mat bitmap;
 };
 
 struct RecInputScratch
@@ -80,8 +77,9 @@ constexpr DetBucketSize DefaultDetBucket { 960, 544 };
 // Compact static buckets prevent upscaling small UI ROIs onto the 960x544
 // canvas, which enlarges text boxes and triggers prefix misreads. Larger
 // buckets come last; DefaultDetBucket is precompiled and serves as fallback.
-constexpr std::array<DetBucketSize, 3> DetBuckets { {
+constexpr std::array<DetBucketSize, 4> DetBuckets { {
     { 320, 192 },
+    { 128, 640 }, // Keep narrow vertical menus at their original scale.
     { 640, 384 },
     DefaultDetBucket,
 } };
@@ -93,10 +91,13 @@ constexpr int RecChunkWidth = 960;
 constexpr int RecChunkOverlap = 32;
 constexpr std::array<int, 3> RecWidthBuckets { 320, 640, 960 };
 
-constexpr float DetBinThreshold = 0.2F;
-constexpr float BoxThreshold = 0.45F;
-constexpr float UnclipRatio = 1.4F;
-constexpr int MaxCandidates = 3000;
+void configure_detector(fastdeploy::vision::ocr::DBDetectorPostprocessor& post)
+{
+    post.SetDetDBThresh(0.2);
+    post.SetDetDBBoxThresh(0.45);
+    post.SetDetDBUnclipRatio(1.4);
+    post.SetDetDBMaxCandidates(3000);
+}
 
 std::vector<std::string> load_keys(const std::filesystem::path& path)
 {
@@ -203,26 +204,21 @@ DetBucketSize select_det_bucket(int cols, int rows) noexcept
     return DefaultDetBucket;
 }
 
-void fill_det_input(
-    const cv::Mat& image,
-    const DetBucketSize& bucket,
-    DetInputScratch& scratch,
-    std::vector<float>& dst,
-    float& out_scale)
+cv::Size
+    fill_det_input(const cv::Mat& image, const DetBucketSize& bucket, DetInputScratch& scratch, std::vector<float>& dst)
 {
-    // Clamp scale <= 1.0 to match FastDeploy DBDetectorPreprocessor and avoid
-    // upscaling small ROIs, which inflates text boxes and hurts prefix accuracy.
+    // Match the FastDeploy detector's 32-pixel alignment before padding the static input.
     const float scale = std::min(
-        {
-            1.0F,
-            static_cast<float>(bucket.width) / static_cast<float>(image.cols),
-            static_cast<float>(bucket.height) / static_cast<float>(image.rows),
-        });
-    const int resized_w = std::max(1, static_cast<int>(static_cast<float>(image.cols) * scale));
-    const int resized_h = std::max(1, static_cast<int>(static_cast<float>(image.rows) * scale));
+        { 1.0F, static_cast<float>(bucket.width) / image.cols, static_cast<float>(bucket.height) / image.rows });
+    const auto align32 = [](int v) {
+        return std::max(32, static_cast<int>(std::round(static_cast<float>(v) / 32)) * 32);
+    };
+    const int resized_w = align32(static_cast<int>(image.cols * scale));
+    const int resized_h = align32(static_cast<int>(image.rows * scale));
 
     scratch.canvas.create(bucket.height, bucket.width, CV_8UC3);
-    scratch.canvas.setTo(cv::Scalar(114, 114, 114));
+    // Mask out the unused part of the input before normalization. A gray border can join adjacent lines.
+    scratch.canvas.setTo(cv::Scalar::all(0));
     if (resized_w == image.cols && resized_h == image.rows) {
         image.copyTo(scratch.canvas(cv::Rect(0, 0, resized_w, resized_h)));
     }
@@ -247,26 +243,21 @@ void fill_det_input(
             scratch.channels[c].ptr<float>(),
             sizeof(float) * plane);
     }
-    out_scale = scale;
+    return { resized_w, resized_h };
 }
 
 int rec_scaled_width(const cv::Mat& crop)
 {
-    return std::max(1, static_cast<int>(static_cast<float>(crop.cols) * RecHeight / static_cast<float>(crop.rows)));
+    return std::max(
+        1,
+        static_cast<int>(std::ceil(static_cast<float>(crop.cols) * RecHeight / static_cast<float>(crop.rows))));
 }
 
 void fill_rec_input(const cv::Mat& crop, RecInputScratch& scratch, std::vector<float>& dst, int bucket_width)
 {
-    const float scale = static_cast<float>(RecHeight) / static_cast<float>(crop.rows);
-    cv::resize(
-        crop,
-        scratch.resized,
-        cv::Size(std::max(1, static_cast<int>(static_cast<float>(crop.cols) * scale)), RecHeight),
-        0,
-        0,
-        cv::INTER_LINEAR);
+    cv::resize(crop, scratch.resized, cv::Size(rec_scaled_width(crop), RecHeight), 0, 0, cv::INTER_LINEAR);
 
-    // Match the NCNN/FastDeploy preprocessing: neutral gray padding, not black.
+    // Match the neutral padding used by FastDeploy for recognition.
     scratch.padded.create(RecHeight, bucket_width, CV_8UC3);
     scratch.padded.setTo(cv::Scalar(127, 127, 127));
     const int copy_w = std::min(bucket_width, scratch.resized.cols);
@@ -788,10 +779,7 @@ bool OcrPack::create_pipeline(bool force_cpu)
 
         // 针对 PP-OCRv6 检测模型调优后处理参数
         if (m_impl->det && m_impl->det->Initialized()) {
-            m_impl->det->GetPostprocessor().SetDetDBThresh(0.2);
-            m_impl->det->GetPostprocessor().SetDetDBBoxThresh(0.45);
-            m_impl->det->GetPostprocessor().SetDetDBUnclipRatio(1.4);
-            m_impl->det->GetPostprocessor().SetDetDBMaxCandidates(3000);
+            ocr_ov::configure_detector(m_impl->det->GetPostprocessor());
         }
 
         m_impl->rec = std::make_unique<fastdeploy::vision::ocr::Recognizer>(
@@ -965,10 +953,9 @@ bool OcrPack::create_openvino_pipeline()
             return false;
         }
 
-        float scale = 1.0F;
         const cv::Mat det_dummy =
             cv::Mat::zeros(ocr_ov::DefaultDetBucket.height, ocr_ov::DefaultDetBucket.width, CV_8UC3);
-        ocr_ov::fill_det_input(det_dummy, ocr_ov::DefaultDetBucket, m_impl->ov_det_scratch, m_impl->ov_det_in, scale);
+        ocr_ov::fill_det_input(det_dummy, ocr_ov::DefaultDetBucket, m_impl->ov_det_scratch, m_impl->ov_det_in);
         const std::array<int64_t, 4> det_shape {
             1,
             3,
@@ -1152,12 +1139,15 @@ std::optional<OcrPack::ResultsVec>
         // caps the product far below INT_MAX, which is what makes the narrowing casts below safe.
         size_t rec_elements = 0;
         if (!output || !backend_output_consistent(*output, rec_elements) || output->rank < 2) {
+            m_impl->ov_failed = true;
+            LogError << __FUNCTION__ << "| OpenVINO recognition returned an inconsistent output";
             out_score = 0.0F;
             return {};
         }
         const int64_t steps = output->shape[output->rank - 2];
         const int64_t classes = output->shape[output->rank - 1];
-        if (steps * classes > static_cast<int64_t>(rec_elements)) {
+        if (steps * classes != static_cast<int64_t>(rec_elements)) {
+            m_impl->ov_failed = true;
             LogError << __FUNCTION__ << "OpenVINO rec output shape does not describe its buffer";
             out_score = 0.0F;
             return {};
@@ -1282,8 +1272,7 @@ std::optional<OcrPack::ResultsVec>
                 }
             }
 
-            float det_scale = 1.0F;
-            ocr_ov::fill_det_input(image, det_bucket, m_impl->ov_det_scratch, m_impl->ov_det_in, det_scale);
+            const auto resized = ocr_ov::fill_det_input(image, det_bucket, m_impl->ov_det_scratch, m_impl->ov_det_in);
             const std::array<int64_t, 4> det_in_shape {
                 1,
                 3,
@@ -1313,7 +1302,7 @@ std::optional<OcrPack::ResultsVec>
             }
 
             const MaaBackendOutputBuffer* det_output = m_impl->ov_det_out.raw();
-            // prob wraps the buffer in place, so a shape the extension merely claims would read past it.
+            // Validate the shape before exposing the output as an image.
             size_t det_elements = 0;
             if (!det_output || !backend_output_consistent(*det_output, det_elements) || det_output->rank < 2) {
                 m_impl->ov_failed = true;
@@ -1322,33 +1311,39 @@ std::optional<OcrPack::ResultsVec>
             }
             const int prob_h = static_cast<int>(det_output->shape[det_output->rank - 2]);
             const int prob_w = static_cast<int>(det_output->shape[det_output->rank - 1]);
-            if (static_cast<size_t>(prob_h) * static_cast<size_t>(prob_w) > det_elements) {
+            if (static_cast<size_t>(prob_h) * static_cast<size_t>(prob_w) != det_elements) {
                 m_impl->ov_failed = true;
                 LogError << __FUNCTION__ << "OpenVINO detection shape does not describe its buffer";
                 return std::nullopt;
             }
 
-            cv::Mat prob(prob_h, prob_w, CV_32FC1, const_cast<float*>(det_output->data));
-            // Match the NCNN detector: quantize to 8-bit first (truncating),
-            // then threshold at 0.2 * 255 so borderline probabilities produce
-            // the same contours on both backends.
-            m_impl->ov_det_scratch.bitmap.create(prob_h, prob_w, CV_8UC1);
-            cv::Mat& bitmap = m_impl->ov_det_scratch.bitmap;
-            for (int y = 0; y < prob_h; ++y) {
-                const float* src = prob.ptr<float>(y);
-                unsigned char* dst = bitmap.ptr<unsigned char>(y);
-                for (int x = 0; x < prob_w; ++x) {
-                    dst[x] = static_cast<unsigned char>(src[x] * 255.0F);
-                }
+            // Strip the static bucket padding before scoring text contours. Use the same
+            // polygon scoring, box expansion and crop order as the normal OCR path.
+            const int map_w = std::clamp(
+                static_cast<int>(std::lround(resized.width * static_cast<double>(prob_w) / det_bucket.width)),
+                1,
+                prob_w);
+            const int map_h = std::clamp(
+                static_cast<int>(std::lround(resized.height * static_cast<double>(prob_h) / det_bucket.height)),
+                1,
+                prob_h);
+            cv::Mat prob(prob_h, prob_w, CV_32FC1, det_output->data);
+            cv::Mat valid = prob(cv::Rect(0, 0, map_w, map_h));
+            if (!valid.isContinuous()) {
+                valid = valid.clone();
             }
-            cv::threshold(bitmap, bitmap, ocr_ov::DetBinThreshold * 255.0F, 255.0, cv::THRESH_BINARY);
-
-            const auto boxes = db_postprocess::boxes_from_bitmap(
-                prob,
-                bitmap,
-                ocr_ov::BoxThreshold,
-                ocr_ov::UnclipRatio,
-                ocr_ov::MaxCandidates);
+            std::vector<fastdeploy::FDTensor> tensors(1);
+            tensors.front().SetExternalData({ 1, 1, map_h, map_w }, fastdeploy::FDDataType::FP32, valid.data);
+            fastdeploy::vision::ocr::DBDetectorPostprocessor post;
+            ocr_ov::configure_detector(post);
+            std::vector<std::vector<std::array<int, 8>>> batch;
+            if (!post.Run(tensors, &batch, { { image.cols, image.rows, map_w, map_h } }) || batch.size() != 1) {
+                m_impl->ov_failed = true;
+                LogError << __FUNCTION__ << "| OpenVINO detection postprocessing failed";
+                return std::nullopt;
+            }
+            auto& boxes = batch.front();
+            fastdeploy::vision::ocr::SortBoxes(&boxes);
 
             if (boxes.empty()) {
                 // Match FastDeploy / NCNN: when detection finds no box, treat
@@ -1360,12 +1355,6 @@ std::optional<OcrPack::ResultsVec>
                 }
             }
 
-            // The probability map may be smaller than the network input; map
-            // its coordinates back to the selected det bucket before undoing the
-            // letterbox scale.
-            const float prob_to_input_x = static_cast<float>(det_bucket.width) / static_cast<float>(prob_w);
-            const float prob_to_input_y = static_cast<float>(det_bucket.height) / static_cast<float>(prob_h);
-
             struct PendingCrop
             {
                 Rect rect;
@@ -1376,33 +1365,13 @@ std::optional<OcrPack::ResultsVec>
             std::vector<PendingCrop> pending;
             pending.reserve(boxes.size());
 
-            for (auto quad : boxes) {
-                for (auto& point : quad) {
-                    point.x = point.x * prob_to_input_x / det_scale;
-                    point.y = point.y * prob_to_input_y / det_scale;
-                }
-
-                const int left = std::clamp(
-                    static_cast<int>(std::min({ quad[0].x, quad[1].x, quad[2].x, quad[3].x })),
-                    0,
-                    image.cols - 1);
-                const int right = std::clamp(
-                    static_cast<int>(std::max({ quad[0].x, quad[1].x, quad[2].x, quad[3].x })),
-                    0,
-                    image.cols - 1);
-                const int top = std::clamp(
-                    static_cast<int>(std::min({ quad[0].y, quad[1].y, quad[2].y, quad[3].y })),
-                    0,
-                    image.rows - 1);
-                const int bottom = std::clamp(
-                    static_cast<int>(std::max({ quad[0].y, quad[1].y, quad[2].y, quad[3].y })),
-                    0,
-                    image.rows - 1);
+            for (const auto& box : boxes) {
+                const auto [left, right] = std::minmax({ box[0], box[2], box[4], box[6] });
+                const auto [top, bottom] = std::minmax({ box[1], box[3], box[5], box[7] });
                 if (right <= left || bottom <= top) {
                     continue;
                 }
-
-                cv::Mat crop = db_postprocess::get_rotate_crop_image(image, quad);
+                cv::Mat crop = fastdeploy::vision::ocr::GetRotateCropImage(image, box);
                 if (crop.empty() || crop.rows < 4 || crop.cols < 4) {
                     continue;
                 }
@@ -1457,15 +1426,6 @@ std::optional<OcrPack::ResultsVec>
 
     if (m_impl->ov_failed) {
         return std::nullopt;
-    }
-
-    if (raw_results.size() > 1) {
-        std::stable_sort(raw_results.begin(), raw_results.end(), [](const Result& lhs, const Result& rhs) {
-            if (lhs.rect.y != rhs.rect.y) {
-                return lhs.rect.y < rhs.rect.y;
-            }
-            return lhs.rect.x < rhs.rect.x;
-        });
     }
 
     const auto costs =

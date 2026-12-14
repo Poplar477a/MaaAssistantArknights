@@ -89,7 +89,7 @@ bool is_safe_filename(std::string_view name)
     if (name.empty() || name == "." || name == "..") {
         return false;
     }
-    return name.find_first_of("/\\:") == std::string_view::npos;
+    return name.find('\0') == std::string_view::npos && name.find_first_of("/\\:") == std::string_view::npos;
 }
 
 std::optional<MaaBackendCapabilities> capability_from_name(std::string_view name)
@@ -156,7 +156,6 @@ std::optional<BackendManifest> BackendPlugin::read_manifest(const std::filesyste
     BackendManifest manifest;
     manifest.backend_id = parsed->get("backend_id", std::string {});
     manifest.library = parsed->get("library", std::string {});
-    manifest.backend_abi_version = MAA_BACKEND_ABI_VERSION;
     manifest.arch = parsed->get("arch", std::string {});
     manifest.runtime_version = parsed->get("runtime_version", std::string {});
 
@@ -185,8 +184,7 @@ std::optional<BackendManifest> BackendPlugin::read_manifest(const std::filesyste
         manifest.capabilities |= *capability;
     }
 
-    if (manifest.backend_id.empty() || manifest.library.empty() || manifest.backend_abi_version == 0 ||
-        manifest.capabilities == 0) {
+    if (manifest.backend_id.empty() || manifest.library.empty() || manifest.capabilities == 0) {
         return std::nullopt;
     }
     return manifest;
@@ -208,7 +206,7 @@ bool BackendPlugin::load(
 
     const auto manifest = read_manifest(extension_dir / "manifest.json");
     if (!manifest) {
-        set_error(error, "manifest.json is missing generic backend metadata");
+        set_error(error, "missing or invalid backend manifest or unsupported ABI version");
         return false;
     }
     if (std::string_view(manifest->backend_id) != expected_backend_id) {
@@ -224,7 +222,7 @@ bool BackendPlugin::load(
         return false;
     }
     std::error_code ec;
-    if (!std::filesystem::exists(extension_dir / manifest->library, ec)) {
+    if (!std::filesystem::is_regular_file(extension_dir / manifest->library, ec)) {
         set_error(error, "backend library does not exist");
         return false;
     }
@@ -261,60 +259,27 @@ bool BackendPlugin::load(
         return false;
     }
 
-    using FnAbiVersion = uint32_t (*)();
-    using FnId = const char* (*)();
-    using FnCapabilities = MaaBackendCapabilities (*)();
-    using FnInit = MaaBackendStatus (*)(const char*, const char*, char*, size_t);
-    using FnShutdown = void (*)();
-    using FnDevices = MaaBackendStatus (*)(MaaBackendDeviceList*, char*, size_t);
-    using FnProbe = MaaBackendStatus (*)(const char*, const char*, char*, size_t);
-    using FnDeviceInfo = MaaBackendStatus (*)(const char*, MaaBackendDeviceInfo*, char*, size_t);
-    using FnDeviceUnavailable = int32_t (*)(const char*);
-    using FnMarkDeviceUnavailable = void (*)(const char*, const char*);
-    using FnLockAcquire = MaaBackendStatus (*)(const char*, uint32_t, char*, size_t);
-    using FnLockRelease = void (*)(const char*);
-    using FnSessionCreate = MaaBackendStatus (*)(
-        const char*,
-        const char*,
-        const char*,
-        const int64_t*,
-        size_t,
-        MaaBackendSessionHandle*,
-        char*,
-        size_t,
-        char*,
-        size_t);
-    using FnSessionInfer = MaaBackendStatus (*)(
-        MaaBackendSessionHandle,
-        const MaaBackendTensorView*,
-        MaaBackendOutputBuffer*,
-        int32_t,
-        char*,
-        size_t);
-    using FnSessionRelease = void (*)(MaaBackendSessionHandle, int32_t);
-    using FnOutputFree = void (*)(MaaBackendOutputBuffer*);
-    using FnSessionInputShape = MaaBackendStatus (*)(MaaBackendSessionHandle, int64_t*, size_t*, char*, size_t);
-    using FnSessionMetadata = MaaBackendStatus (*)(MaaBackendSessionHandle, char*, size_t*, char*, size_t);
-
-    m_api.abi_version = load_symbol<FnAbiVersion>(m_module, "maa_backend_abi_version");
-    m_api.id = load_symbol<FnId>(m_module, "maa_backend_id");
-    m_api.capabilities = load_symbol<FnCapabilities>(m_module, "maa_backend_capabilities");
-    m_api.init = load_symbol<FnInit>(m_module, "maa_backend_init");
-    m_api.shutdown = load_symbol<FnShutdown>(m_module, "maa_backend_shutdown");
-    m_api.devices = load_symbol<FnDevices>(m_module, "maa_backend_devices");
-    m_api.probe = load_symbol<FnProbe>(m_module, "maa_backend_probe");
-    m_api.device_info = load_symbol<FnDeviceInfo>(m_module, "maa_backend_device_info");
-    m_api.device_unavailable = load_symbol<FnDeviceUnavailable>(m_module, "maa_backend_device_unavailable");
+    m_api.abi_version = load_symbol<decltype(m_api.abi_version)>(m_module, "maa_backend_abi_version");
+    m_api.id = load_symbol<decltype(m_api.id)>(m_module, "maa_backend_id");
+    m_api.capabilities = load_symbol<decltype(m_api.capabilities)>(m_module, "maa_backend_capabilities");
+    m_api.init = load_symbol<decltype(m_api.init)>(m_module, "maa_backend_init");
+    m_api.shutdown = load_symbol<decltype(m_api.shutdown)>(m_module, "maa_backend_shutdown");
+    m_api.devices = load_symbol<decltype(m_api.devices)>(m_module, "maa_backend_devices");
+    m_api.probe = load_symbol<decltype(m_api.probe)>(m_module, "maa_backend_probe");
+    m_api.device_info = load_symbol<decltype(m_api.device_info)>(m_module, "maa_backend_device_info");
+    m_api.device_unavailable =
+        load_symbol<decltype(m_api.device_unavailable)>(m_module, "maa_backend_device_unavailable");
     m_api.mark_device_unavailable =
-        load_symbol<FnMarkDeviceUnavailable>(m_module, "maa_backend_mark_device_unavailable");
-    m_api.lock_acquire = load_symbol<FnLockAcquire>(m_module, "maa_backend_lock_acquire");
-    m_api.lock_release = load_symbol<FnLockRelease>(m_module, "maa_backend_lock_release");
-    m_api.session_create = load_symbol<FnSessionCreate>(m_module, "maa_backend_session_create");
-    m_api.session_infer = load_symbol<FnSessionInfer>(m_module, "maa_backend_session_infer");
-    m_api.session_release = load_symbol<FnSessionRelease>(m_module, "maa_backend_session_release");
-    m_api.output_free = load_symbol<FnOutputFree>(m_module, "maa_backend_output_free");
-    m_api.session_input_shape = load_symbol<FnSessionInputShape>(m_module, "maa_backend_session_input_shape");
-    m_api.session_metadata = load_symbol<FnSessionMetadata>(m_module, "maa_backend_session_metadata");
+        load_symbol<decltype(m_api.mark_device_unavailable)>(m_module, "maa_backend_mark_device_unavailable");
+    m_api.lock_acquire = load_symbol<decltype(m_api.lock_acquire)>(m_module, "maa_backend_lock_acquire");
+    m_api.lock_release = load_symbol<decltype(m_api.lock_release)>(m_module, "maa_backend_lock_release");
+    m_api.session_create = load_symbol<decltype(m_api.session_create)>(m_module, "maa_backend_session_create");
+    m_api.session_infer = load_symbol<decltype(m_api.session_infer)>(m_module, "maa_backend_session_infer");
+    m_api.session_release = load_symbol<decltype(m_api.session_release)>(m_module, "maa_backend_session_release");
+    m_api.output_free = load_symbol<decltype(m_api.output_free)>(m_module, "maa_backend_output_free");
+    m_api.session_input_shape =
+        load_symbol<decltype(m_api.session_input_shape)>(m_module, "maa_backend_session_input_shape");
+    m_api.session_metadata = load_symbol<decltype(m_api.session_metadata)>(m_module, "maa_backend_session_metadata");
 
     if (!m_api.abi_version || !m_api.id || !m_api.capabilities || !m_api.init || !m_api.shutdown || !m_api.devices ||
         !m_api.probe || !m_api.device_info || !m_api.device_unavailable || !m_api.mark_device_unavailable ||
