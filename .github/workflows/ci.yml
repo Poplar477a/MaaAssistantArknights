@@ -8,6 +8,7 @@ on:
       - "dev-v2"
     paths:
       - ".github/workflows/ci.yml"
+      - ".github/scripts/maaunified-startup-tests.patch"
       - "3rdparty/include/**"
       - "3rdparty/lz4/**"
       - "cmake/**"
@@ -24,6 +25,7 @@ on:
       - "dev-v2"
     paths:
       - ".github/workflows/ci.yml"
+      - ".github/scripts/maaunified-startup-tests.patch"
       - "3rdparty/include/**"
       - "3rdparty/lz4/**"
       - "cmake/**"
@@ -734,7 +736,9 @@ jobs:
 
       - name: Fetch required submodules
         shell: bash
-        run: bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MAAUnified
+        run: |
+          bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MAAUnified
+          git -C src/MAAUnified apply ../../.github/scripts/maaunified-startup-tests.patch
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6

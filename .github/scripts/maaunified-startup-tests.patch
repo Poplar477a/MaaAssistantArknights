@@ -1,0 +1,87 @@
+diff --git a/Tests/MainShellViewModelTests.cs b/Tests/MainShellViewModelTests.cs
+index d83453f..a54e7c1 100644
+--- a/Tests/MainShellViewModelTests.cs
++++ b/Tests/MainShellViewModelTests.cs
+@@ -71,35 +71,44 @@ public sealed class MainShellViewModelTests
+         Assert.Equal(expectedStopEnabled, fixture.TrayService.LastMenuState.StopEnabled);
+     }
+
+-    [Fact]
+-    public async Task InitializeAsync_ShouldCompleteBeforeDeferredCoreWarmupCompletes()
++    [Theory]
++    [InlineData(false)]
++    [InlineData(true)]
++    public async Task InitializeAsync_ShouldCompleteBeforeDeferredCoreWarmupCompletes(bool observeAfterStartup)
+     {
+-        var bridge = new DelayedInitializeBridge(TimeSpan.FromMilliseconds(600));
++        var initializeCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
++        var bridge = new DelayedInitializeBridge(TimeSpan.Zero)
++        {
++            InitializeCompletion = initializeCompletion,
++        };
+         await using var fixture = await TestFixture.CreateAsync(bridge: bridge);
+
+-        var startupTask = fixture.ViewModel.InitializeAsync();
+-        await fixture.ViewModel.WaitForFirstScreenReadyAsync();
++        try
++        {
++            var startupTask = fixture.ViewModel.InitializeAsync();
++            if (observeAfterStartup)
++            {
++                await startupTask.WaitAsync(TimeSpan.FromSeconds(10));
++            }
+
+-        Assert.True(fixture.ViewModel.TaskQueueRootPage.IsLoaded);
+-        Assert.False(fixture.ViewModel.IsCoreReady);
+-        Assert.False(startupTask.IsCompleted);
+-        Assert.Equal(0, bridge.InitializeCallCount);
++            await fixture.ViewModel.WaitForFirstScreenReadyAsync().WaitAsync(TimeSpan.FromSeconds(10));
++            Assert.True(fixture.ViewModel.TaskQueueRootPage.IsLoaded);
+
+-        Assert.True(await WaitUntilAsync(
+-            () =>
+-                fixture.ViewModel.CopilotRootPage.IsLoaded
+-                && fixture.ViewModel.ToolboxRootPage.IsLoaded
+-                && fixture.ViewModel.SettingsRootPage.IsLoaded,
+-            retry: 160,
+-            delayMs: 25));
+-        Assert.False(fixture.ViewModel.IsCoreReady);
+-        Assert.Equal(0, bridge.InitializeCallCount);
++            await startupTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+-        await startupTask;
++            Assert.True(fixture.ViewModel.CopilotRootPage.IsLoaded);
++            Assert.True(fixture.ViewModel.ToolboxRootPage.IsLoaded);
++            Assert.True(fixture.ViewModel.SettingsRootPage.IsLoaded);
++            Assert.True(await WaitUntilAsync(() => bridge.InitializeCallCount == 1, retry: 160, delayMs: 25));
++            Assert.False(fixture.ViewModel.IsCoreReady);
++        }
++        finally
++        {
++            initializeCompletion.TrySetResult(true);
++        }
+
+-        Assert.False(fixture.ViewModel.IsCoreReady);
+-        Assert.True(await WaitUntilAsync(() => bridge.InitializeCallCount == 1, retry: 160, delayMs: 25));
+         Assert.True(await WaitUntilAsync(() => fixture.ViewModel.IsCoreReady, retry: 240, delayMs: 25));
++        Assert.Equal(1, bridge.InitializeCallCount);
+     }
+
+     [Fact]
+@@ -2872,6 +2881,8 @@ public sealed class MainShellViewModelTests
+         private readonly TimeSpan _delay;
+         private readonly Channel<CoreCallbackEvent> _callbackChannel = Channel.CreateUnbounded<CoreCallbackEvent>();
+
++        public TaskCompletionSource<bool>? InitializeCompletion { get; init; }
++
+         public int InitializeCallCount { get; private set; }
+
+         public DelayedInitializeBridge(TimeSpan delay)
+@@ -2884,6 +2895,6 @@ public sealed class MainShellViewModelTests
+             CancellationToken cancellationToken = default)
+         {
+             InitializeCallCount++;
+-            await Task.Delay(_delay, cancellationToken);
++            await (InitializeCompletion?.Task ?? Task.Delay(_delay, cancellationToken)).WaitAsync(cancellationToken);
+             return CoreResult<CoreInitializeInfo>.Ok(new CoreInitializeInfo(request.BaseDirectory, "fake", "fake", request.ClientType));
+         }

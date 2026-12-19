@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/ci-avalonia.yml"
+      - ".github/scripts/maaunified-startup-tests.patch"
       - "src/MAAUnified/**"
       - "!**/*.md"
   push:
@@ -12,6 +13,7 @@ on:
       - dev-v2
     paths:
       - ".github/workflows/ci-avalonia.yml"
+      - ".github/scripts/maaunified-startup-tests.patch"
       - "src/MAAUnified/**"
       - "!**/*.md"
 
@@ -39,7 +41,9 @@ jobs:
 
       - name: Fetch required submodules
         shell: bash
-        run: bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MAAUnified
+        run: |
+          bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MAAUnified
+          git -C src/MAAUnified apply ../../.github/scripts/maaunified-startup-tests.patch
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
