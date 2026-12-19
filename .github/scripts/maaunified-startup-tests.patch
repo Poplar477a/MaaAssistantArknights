@@ -2,25 +2,21 @@ diff --git a/Tests/MainShellViewModelTests.cs b/Tests/MainShellViewModelTests.cs
 index d83453f..a54e7c1 100644
 --- a/Tests/MainShellViewModelTests.cs
 +++ b/Tests/MainShellViewModelTests.cs
-@@ -71,35 +71,44 @@ public sealed class MainShellViewModelTests
-         Assert.Equal(expectedStopEnabled, fixture.TrayService.LastMenuState.StopEnabled);
-     }
-
+@@ -74,2 +74,4 @@ public sealed class MainShellViewModelTests
 -    [Fact]
 -    public async Task InitializeAsync_ShouldCompleteBeforeDeferredCoreWarmupCompletes()
 +    [Theory]
 +    [InlineData(false)]
 +    [InlineData(true)]
 +    public async Task InitializeAsync_ShouldCompleteBeforeDeferredCoreWarmupCompletes(bool observeAfterStartup)
-     {
+@@ -77 +79,5 @@ public sealed class MainShellViewModelTests
 -        var bridge = new DelayedInitializeBridge(TimeSpan.FromMilliseconds(600));
 +        var initializeCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 +        var bridge = new DelayedInitializeBridge(TimeSpan.Zero)
 +        {
 +            InitializeCompletion = initializeCompletion,
 +        };
-         await using var fixture = await TestFixture.CreateAsync(bridge: bridge);
-
+@@ -80,2 +86,7 @@ public sealed class MainShellViewModelTests
 -        var startupTask = fixture.ViewModel.InitializeAsync();
 -        await fixture.ViewModel.WaitForFirstScreenReadyAsync();
 +        try
@@ -30,14 +26,14 @@ index d83453f..a54e7c1 100644
 +            {
 +                await startupTask.WaitAsync(TimeSpan.FromSeconds(10));
 +            }
-
+@@ -83,4 +94,2 @@ public sealed class MainShellViewModelTests
 -        Assert.True(fixture.ViewModel.TaskQueueRootPage.IsLoaded);
 -        Assert.False(fixture.ViewModel.IsCoreReady);
 -        Assert.False(startupTask.IsCompleted);
 -        Assert.Equal(0, bridge.InitializeCallCount);
 +            await fixture.ViewModel.WaitForFirstScreenReadyAsync().WaitAsync(TimeSpan.FromSeconds(10));
 +            Assert.True(fixture.ViewModel.TaskQueueRootPage.IsLoaded);
-
+@@ -88,9 +97 @@ public sealed class MainShellViewModelTests
 -        Assert.True(await WaitUntilAsync(
 -            () =>
 -                fixture.ViewModel.CopilotRootPage.IsLoaded
@@ -48,7 +44,7 @@ index d83453f..a54e7c1 100644
 -        Assert.False(fixture.ViewModel.IsCoreReady);
 -        Assert.Equal(0, bridge.InitializeCallCount);
 +            await startupTask.WaitAsync(TimeSpan.FromSeconds(10));
-
+@@ -98 +99,10 @@ public sealed class MainShellViewModelTests
 -        await startupTask;
 +            Assert.True(fixture.ViewModel.CopilotRootPage.IsLoaded);
 +            Assert.True(fixture.ViewModel.ToolboxRootPage.IsLoaded);
@@ -60,28 +56,14 @@ index d83453f..a54e7c1 100644
 +        {
 +            initializeCompletion.TrySetResult(true);
 +        }
-
+@@ -100,2 +109,0 @@ public sealed class MainShellViewModelTests
 -        Assert.False(fixture.ViewModel.IsCoreReady);
 -        Assert.True(await WaitUntilAsync(() => bridge.InitializeCallCount == 1, retry: 160, delayMs: 25));
-         Assert.True(await WaitUntilAsync(() => fixture.ViewModel.IsCoreReady, retry: 240, delayMs: 25));
+@@ -102,0 +111 @@ public sealed class MainShellViewModelTests
 +        Assert.Equal(1, bridge.InitializeCallCount);
-     }
-
-     [Fact]
-@@ -2872,6 +2881,8 @@ public sealed class MainShellViewModelTests
-         private readonly TimeSpan _delay;
-         private readonly Channel<CoreCallbackEvent> _callbackChannel = Channel.CreateUnbounded<CoreCallbackEvent>();
-
+@@ -2874,0 +2884,2 @@ public sealed class MainShellViewModelTests
 +        public TaskCompletionSource<bool>? InitializeCompletion { get; init; }
 +
-         public int InitializeCallCount { get; private set; }
-
-         public DelayedInitializeBridge(TimeSpan delay)
-@@ -2884,6 +2895,6 @@ public sealed class MainShellViewModelTests
-             CancellationToken cancellationToken = default)
-         {
-             InitializeCallCount++;
+@@ -2887 +2898 @@ public sealed class MainShellViewModelTests
 -            await Task.Delay(_delay, cancellationToken);
 +            await (InitializeCompletion?.Task ?? Task.Delay(_delay, cancellationToken)).WaitAsync(cancellationToken);
-             return CoreResult<CoreInitializeInfo>.Ok(new CoreInitializeInfo(request.BaseDirectory, "fake", "fake", request.ClientType));
-         }

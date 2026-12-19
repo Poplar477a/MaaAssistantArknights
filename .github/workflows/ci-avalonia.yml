@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MAAUnified
-          git -C src/MAAUnified apply ../../.github/scripts/maaunified-startup-tests.patch
+          tr -d '\r' < .github/scripts/maaunified-startup-tests.patch | git -C src/MAAUnified apply --unidiff-zero
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
