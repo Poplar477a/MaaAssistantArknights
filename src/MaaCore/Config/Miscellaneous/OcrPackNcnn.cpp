@@ -41,10 +41,6 @@ void OcrPack::release_openvino()
 {
 }
 
-void OcrPack::abandon_openvino_objects()
-{
-}
-
 bool OcrPack::load(const std::filesystem::path& path)
 {
     LogTraceFunction;
