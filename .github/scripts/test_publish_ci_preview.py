@@ -50,6 +50,69 @@ class PreviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             preview.validate_ci(dict(self.run, head_branch="dev-v2"), self.jobs)
 
+    def test_artifacts_match_pipeline_without_retired_avalonia_builds(self):
+        self.assertEqual(
+            (
+                "MAA-win-x64",
+                "MAA-win-arm64",
+                "MAA-linux-x86_64",
+                "MAA-linux-aarch64",
+                "MAAComponent-android-arm64",
+                "MAAComponent-android-x64",
+                "MAA-OpenVINO-win-x64",
+                "MAA-OpenVINO-linux-x64",
+            ),
+            preview.PACKAGE_ARTIFACTS,
+        )
+
+    def test_personal_preview_is_manual_and_branch_restricted(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/ci-avalonia.yml").read_text()
+        self.assertNotRegex(workflow, r"(?m)^  (push|pull_request):")
+        self.assertNotIn("src/MAAUnified", workflow)
+        self.assertIn(
+            "github.repository == 'Poplar477a/MaaAssistantArknights'", workflow
+        )
+        self.assertIn("github.ref == 'refs/heads/codex/verify-19496'", workflow)
+        self.assertIn("default: false", workflow)
+
+    def test_pipeline_retains_openvino_without_retired_avalonia(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        self.assertNotIn("src/MAAUnified", workflow)
+        self.assertNotIn("MAARuntime-", workflow)
+        self.assertNotIn("maaunified-startup-tests.patch", workflow)
+        self.assertIn("  openvino-extension:", workflow)
+        self.assertIn(
+            "needs: [meta, windows, ubuntu, android, macOS-Core, macOS-GUI, openvino-extension]",
+            workflow,
+        )
+
+    def test_gpu_logging_routes_openvino_before_selecting_a_gpu(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "src/MaaWpfGui/Main/AsstProxy.cs").read_text()
+        method = source.split("public void LogGpuStatus()", 1)[1].split(
+            "private void LogGpuStatus(", 1
+        )[0]
+        self.assertLess(
+            method.index("PerformanceUserControlModel.IsOpenVino(backend)"),
+            method.index("GpuOption.GetCurrent()"),
+        )
+        self.assertIn("LogNpuStatus();", method)
+        self.assertIn("LogGpuStatus(option);", method)
+
+    def test_initialization_reuses_the_selected_gpu_and_backend(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "src/MaaWpfGui/Main/AsstProxy.cs").read_text()
+        method = source.split(
+            "if (selector is null && GpuOption.GetCurrent() is GpuOption.EnableOption x)",
+            1,
+        )[1].split("if (selector is not null", 1)[0]
+        self.assertIn("LogGpuStatus(x);", method)
+        self.assertIn("selector = backend switch", method)
+        self.assertNotIn("var selector", method)
+        self.assertNotIn("var backend", method)
+
     def test_selected_artifacts_must_belong_to_exact_source_commit(self):
         artifacts = [
             {

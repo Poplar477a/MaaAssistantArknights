@@ -277,6 +277,10 @@
         ],
         "specialParams": [0, 0, 160, 180, 30, 255]
     },
+    "11-18@ClickStageName": {
+        "doc": "点击关卡号右下角，避开左上角的 ｢塔楼骑士之书｣",
+        "rectMove": [72, 27, 1, 1]
+    },
     "StageNavigationSlowlySwipeLeft": {
         "baseTask": "ChapterSlowlySwipeToTheLeft",
         "next": ["FullStageNavigation"],
@@ -3620,7 +3624,7 @@
     "InfrastBottomLeftTab": {
         "algorithm": "JustReturn",
         "action": "ClickRect",
-        "specificRect": [0, 719, 1, 1],
+        "specificRect": [24, 700, 1, 1],
         "preDelay": 1000,
         "postDelay": 2000
     },
@@ -4537,6 +4541,7 @@
     },
     "SkipThePreBattlePlot": {
         "action": "ClickSelf",
+        "templThreshold": 0.75,
         "roi": [1096, 0, 182, 131],
         "next": ["SkipThePreBattlePlotConfirm", "SkipThePreBattlePlot"],
         "maskRange": [100, 255]
@@ -5511,6 +5516,7 @@
             "Copilot@EndOfAction",
             "Copilot@EndOfAction-Sandbox",
             "Copilot@FightMissionFailed",
+            "Copilot@CheckLevelUp",
             "Copilot@WaitUntilEndOfAction"
         ]
     },
@@ -5533,7 +5539,7 @@
     "Copilot@EndOfAction": {
         "template": "EndOfAction.png",
         "reduceOtherTimes": [],
-        "next": ["Copilot@StageDrops-Stars-3", "Copilot@StageDrops-Stars-Adverse"]
+        "next": ["Copilot@StageDrops-Stars-3", "Copilot@StageDrops-Stars-Adverse", "Copilot@CheckLevelUp"]
     },
     "Copilot@EndOfAction-Bypass": {
         "baseTask": "Copilot@EndOfAction",
@@ -5563,6 +5569,11 @@
         "Doc": "如果没有三星就终止",
         "template": "StageDrops-Stars-Adverse.png",
         "next": ["Copilot@ClickCornerUntilStartButton"]
+    },
+    "Copilot@CheckLevelUp": {
+        "Doc": "博士等级提升界面会遮住三星区域，点掉后重新检查结算",
+        "template": "CheckLevelUp.png",
+        "next": ["Copilot@EndOfAction", "Copilot@EndOfAction-Sandbox", "#self", "Copilot@WaitUntilEndOfAction"]
     },
     "Copilot@EndOfAction-Sandbox": {
         "algorithm": "OcrDetect",

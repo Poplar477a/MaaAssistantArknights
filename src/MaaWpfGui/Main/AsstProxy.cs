@@ -598,7 +598,7 @@ public class AsstProxy
             }
             catch (Exception ex)
             {
-                _logger.Error("Failed to move tasks.json: {ExMessage}", ex.Message);
+                _logger.Error(ex, "Failed to move tasks.json");
             }
         }
     }
@@ -640,13 +640,13 @@ public class AsstProxy
     {
         if (Bootstrapper.IsDemoMode)
         {
-            // README 截图演示模式：GPU 提示会污染注入的演示日志，直接跳过
             return;
         }
 
-        if (PerformanceUserControlModel.IsOpenVino(SettingsViewModel.PerformanceSettings.ActiveBackend))
+        var backend = SettingsViewModel.PerformanceSettings.ActiveBackend;
+        if (PerformanceUserControlModel.IsOpenVino(backend))
         {
-            if (SettingsViewModel.PerformanceSettings.ActiveBackend is InferenceBackend.OpenVINONpu or InferenceBackend.OpenVINOHybrid)
+            if (backend is InferenceBackend.OpenVINONpu or InferenceBackend.OpenVINOHybrid)
             {
                 LogNpuStatus();
             }
@@ -654,8 +654,17 @@ public class AsstProxy
             return;
         }
 
-        if (GpuOption.GetCurrent() is not GpuOption.EnableOption x)
+        if (GpuOption.GetCurrent() is GpuOption.EnableOption option)
         {
+            LogGpuStatus(option);
+        }
+    }
+
+    private void LogGpuStatus(GpuOption.EnableOption x)
+    {
+        if (Bootstrapper.IsDemoMode)
+        {
+            // README 截图演示模式：GPU 提示会污染注入的演示日志，直接跳过
             return;
         }
 
@@ -883,7 +892,7 @@ public class AsstProxy
 
         if (selector is null && GpuOption.GetCurrent() is GpuOption.EnableOption x)
         {
-            LogGpuStatus();
+            LogGpuStatus(x);
             selector = backend switch
             {
                 InferenceBackend.WebGPU => $"webgpu:{x.DeviceSelector}",
@@ -1168,7 +1177,7 @@ public class AsstProxy
                 }
                 catch (Exception ex)
                 {
-                    _logger.Error("Failed to parse SubTaskMsg: {ExMessage}\nSubTaskMsg:{SubTaskMsg}", ex.Message, details);
+                    _logger.Error(ex, "Failed to parse SubTaskMsg: {SubTaskMsg}", details);
                 }
                 break;
 
@@ -1820,7 +1829,7 @@ public class AsstProxy
                     {
                         // 与手动停止入口共享发射权（copilot 日志走下方 AddLog，不进任务日志）
                         _ = Instances.TaskQueueViewModel.RunStopScriptOnceAsync(showLog: false);
-                        if (!string.IsNullOrWhiteSpace(SettingsViewModel.GameSettings.EndsWithScript))
+                        if (SettingsViewModel.GameSettings.CanRunScript(GameSettingsUserControlModel.EndWithScriptKey))
                         {
                             Instances.CopilotViewModel.AddLog(LocalizationHelper.GetString(GameSettingsUserControlModel.EndWithScriptKey));
                         }
@@ -1889,7 +1898,7 @@ public class AsstProxy
                         ? allTaskCompleteContent
                         : allTaskCompleteContent + Environment.NewLine + sanityReport;
                     AddTaskCompletionLog(allTaskCompleteLog, hasTaskErrors,
-                        new(NotificationKind.TaskComplete, allTaskCompleteTitle, notificationContent));
+                        new(hasTaskErrors ? NotificationKind.TaskCompleteWithErrors : NotificationKind.TaskComplete, allTaskCompleteTitle, notificationContent));
 
                     if (DateTime.UtcNow.ToYjDate().IsAprilFoolsDay())
                     {
@@ -3487,8 +3496,9 @@ public class AsstProxy
             client.Close();
             return false;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.Debug(ex, "ADB TCP probe failed for {Address}", address);
             return false;
         }
     }

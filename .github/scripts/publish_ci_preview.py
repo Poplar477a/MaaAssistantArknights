@@ -23,9 +23,6 @@ PACKAGE_ARTIFACTS = (
     "MAAComponent-android-x64",
     "MAA-OpenVINO-win-x64",
     "MAA-OpenVINO-linux-x64",
-    "MAAUnified-win-x64",
-    "MAAUnified-linux-x64",
-    "MAAUnified-macos-x64",
 )
 
 
@@ -328,14 +325,14 @@ def main():
     body = (
         "个人仓库验证用 Pre-release，非 MAA 官方发行版。\n\n"
         f"- 源码提交：`{run['head_sha']}`\n"
-        f"- 官方 CI 原始构建：[Release Pipeline]({run['html_url']})，15 项通过，发布任务跳过。\n"
+        f"- 官方 CI 原始构建：[Release Pipeline]({run['html_url']})，"
+        f"{sum(job['conclusion'] == 'success' for job in jobs)} 项通过，发布任务跳过。\n"
         "- 所有安装包原样取自上述 CI 产物，没有重新编译、重打包或改写版本号。\n"
-        "- 包含 Windows / Linux 主包、Android Core、Windows / Linux OpenVINO 扩展和三平台 Avalonia 包。\n"
+        "- 包含 Windows / Linux 主包、Android Core、Windows / Linux OpenVINO 扩展。\n"
         "- OpenVINO 扩展单独解压到对应主包根目录；不会自动启用或切换设备。\n"
-        "- Linux Avalonia 全量测试 1224 项通过；仍有 Tmds.DBus.Protocol 0.20.0 的 NU1903 已知依赖漏洞警告。\n"
         "- 本次只验证包完整性、目录布局与发布资产哈希；不代表这些包完成实机游戏验收。\n"
         "- SHA256SUMS.txt 与 PREVIEW-PROVENANCE.json 提供下载校验及原始 CI 来源。\n"
-        "- 不发布 macOS WPF DMG：该分支构建没有生成可分发 DMG，macOS 提供 Avalonia 包。\n"
+        "- 当前上游已移除 Avalonia 构建；本流程不发布 Avalonia 包或 macOS WPF DMG。\n"
     )
     release = github.api(f"/releases/{release['id']}", "PATCH", {"body": body})
     uploaded = [github.upload(release, path) for path in sorted(packages.iterdir())]
