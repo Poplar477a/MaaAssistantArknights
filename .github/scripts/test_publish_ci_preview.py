@@ -1,0 +1,186 @@
+import copy
+import hashlib
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import publish_ci_preview as preview
+
+
+class PreviewTests(unittest.TestCase):
+    def setUp(self):
+        self.run = {
+            "id": 123,
+            "head_sha": "a" * 40,
+            "head_branch": "codex/verify-19496",
+            "status": "completed",
+            "conclusion": "success",
+            "name": "Release Pipeline",
+        }
+        self.jobs = [
+            {
+                "name": "Build for Windows (x64)",
+                "status": "completed",
+                "conclusion": "success",
+            },
+            {"name": "Publish Release", "status": "completed", "conclusion": "skipped"},
+        ]
+
+    def test_successful_ci_with_skipped_release_is_accepted(self):
+        preview.validate_ci(self.run, self.jobs)
+
+    def test_failed_or_running_ci_is_rejected(self):
+        for field, value in (("conclusion", "failure"), ("status", "in_progress")):
+            with self.subTest(field=field):
+                run = dict(self.run, **{field: value})
+                with self.assertRaises(ValueError):
+                    preview.validate_ci(run, self.jobs)
+
+    def test_skipped_build_is_not_accepted_as_pass(self):
+        jobs = copy.deepcopy(self.jobs)
+        jobs[0]["conclusion"] = "skipped"
+        with self.assertRaises(ValueError):
+            preview.validate_ci(self.run, jobs)
+
+    def test_other_branch_is_rejected(self):
+        with self.assertRaises(ValueError):
+            preview.validate_ci(dict(self.run, head_branch="dev-v2"), self.jobs)
+
+    def test_selected_artifacts_must_belong_to_exact_source_commit(self):
+        artifacts = [
+            {
+                "name": name,
+                "expired": False,
+                "digest": "sha256:" + "b" * 64,
+                "workflow_run": {"id": 123, "head_sha": "a" * 40},
+            }
+            for name in preview.PACKAGE_ARTIFACTS
+        ]
+        self.assertEqual(
+            len(preview.PACKAGE_ARTIFACTS),
+            len(preview.select_artifacts(artifacts, self.run)),
+        )
+        artifacts[0]["workflow_run"]["head_sha"] = "c" * 40
+        with self.assertRaises(ValueError):
+            preview.select_artifacts(artifacts, self.run)
+
+    def test_expired_missing_or_duplicate_artifacts_are_rejected(self):
+        artifacts = [
+            {
+                "name": name,
+                "expired": False,
+                "digest": "sha256:" + "b" * 64,
+                "workflow_run": {"id": 123, "head_sha": "a" * 40},
+            }
+            for name in preview.PACKAGE_ARTIFACTS
+        ]
+        for change in ("expired", "missing", "duplicate"):
+            with self.subTest(change=change):
+                value = copy.deepcopy(artifacts)
+                if change == "expired":
+                    value[0]["expired"] = True
+                elif change == "missing":
+                    value.pop()
+                else:
+                    value.append(value[0])
+                with self.assertRaises(ValueError):
+                    preview.select_artifacts(value, self.run)
+
+    def test_hash_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "artifact.zip"
+            path.write_bytes(b"original-ci-bytes")
+            digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+            preview.validate_digest(path, digest)
+            path.write_bytes(b"modified")
+            with self.assertRaises(ValueError):
+                preview.validate_digest(path, digest)
+
+    def test_extract_keeps_original_package_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "artifact.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("MAA-test-win-x64.zip", b"original-package-bytes")
+            output = root / "assets"
+            output.mkdir()
+            paths = preview.extract_packages(archive, output)
+            self.assertEqual(b"original-package-bytes", paths[0].read_bytes())
+
+    def test_archive_traversal_and_symlink_are_rejected(self):
+        for name, symlink in (
+            ("../outside.zip", False),
+            ("C:/outside.zip", False),
+            ("package.zip", True),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                archive = root / "artifact.zip"
+                with zipfile.ZipFile(archive, "w") as z:
+                    info = zipfile.ZipInfo(name)
+                    if symlink:
+                        info.create_system = 3
+                        info.external_attr = 0o120777 << 16
+                    z.writestr(info, b"not-published")
+                output = root / "assets"
+                output.mkdir()
+                with self.assertRaises(ValueError):
+                    preview.extract_packages(archive, output)
+                self.assertFalse((root / "outside.zip").exists())
+
+    def test_openvino_package_accepts_parent_directory_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "MAA-OpenVINO-test-win-x64.zip"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("extensions/", "")
+                z.writestr("extensions/openvino/MaaOpenVino.dll", b"backend")
+                z.writestr(
+                    "extensions/openvino/manifest.json",
+                    json.dumps(
+                        {
+                            "backend_id": "openvino",
+                            "backend_abi_version": 1,
+                            "library": "MaaOpenVino.dll",
+                        }
+                    ),
+                )
+            self.assertEqual(1, preview.inspect_package(path)["backend_abi"])
+
+    def test_openvino_package_rejects_unrelated_runtime_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "MAA-OpenVINO-test-win-x64.zip"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("unexpected.dll", b"outside-extension")
+            with self.assertRaises(ValueError):
+                preview.inspect_package(path)
+
+    def test_windows_package_requires_core_and_separate_extension(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "MAA-test-win-x64.zip"
+            with zipfile.ZipFile(path, "w") as z:
+                for name in ("MAA.exe", "MaaCore.dll", "MaaUtils.dll"):
+                    z.writestr(name, b"runtime")
+            self.assertEqual(3, preview.inspect_package(path)["entries"])
+            with zipfile.ZipFile(path, "a") as z:
+                z.writestr("extensions/openvino/MaaOpenVino.dll", b"optional")
+            with self.assertRaises(ValueError):
+                preview.inspect_package(path)
+
+    def test_duplicate_package_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "artifact.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("package.zip", b"new")
+            output = root / "assets"
+            output.mkdir()
+            (output / "package.zip").write_bytes(b"existing")
+            with self.assertRaises(ValueError):
+                preview.extract_packages(archive, output)
+            self.assertEqual(b"existing", (output / "package.zip").read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

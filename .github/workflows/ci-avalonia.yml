@@ -2,6 +2,19 @@ name: MAAUnified Quick Tests
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish verified CI packages as a personal prerelease
+        type: boolean
+        default: false
+      source_run:
+        description: Successful Release Pipeline run to publish
+        type: string
+        default: "50569565836"
+      release_tag:
+        description: Existing personal preview tag at the source CI commit
+        type: string
+        default: "test-openvino-20261220-516fb3d"
   pull_request:
     paths:
       - ".github/workflows/ci-avalonia.yml"
@@ -24,6 +37,7 @@ concurrency:
 jobs:
   test:
     name: .NET Tests (${{ matrix.name }})
+    if: ${{ !inputs.publish_preview }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -90,4 +104,39 @@ jobs:
         with:
           name: MAAUnified-TestResults-${{ matrix.name }}
           path: TestResults/${{ matrix.name }}/*.trx
+          if-no-files-found: ignore
+
+  preview:
+    name: Publish verified CI prerelease
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview && github.repository == 'Poplar477a/MaaAssistantArknights' && github.ref == 'refs/heads/codex/verify-19496' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+          persist-credentials: false
+
+      - name: Test preview provenance and archive safety
+        run: python -m unittest discover -s .github/scripts -p test_publish_ci_preview.py -v
+
+      - name: Verify and publish original CI packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python .github/scripts/publish_ci_preview.py --run-id "$SOURCE_RUN" --tag "$RELEASE_TAG"
+
+      - name: Save preview verification record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: personal-preview-verification
+          path: |
+            preview-output/release-result.json
+            preview-output/assets/PREVIEW-PROVENANCE.json
+            preview-output/assets/SHA256SUMS.txt
           if-no-files-found: ignore
