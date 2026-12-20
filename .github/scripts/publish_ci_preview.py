@@ -196,7 +196,9 @@ class GitHub:
             return json.load(response)
 
     def download(self, path, destination):
-        headers = dict(self.headers, Accept="application/octet-stream")
+        headers = dict(self.headers)
+        if path.startswith("/releases/assets/"):
+            headers["Accept"] = "application/octet-stream"
         request = urllib.request.Request(self.base + path, headers=headers)
         try:
             response = urllib.request.build_opener(NoRedirect).open(request, timeout=60)

@@ -2,6 +2,8 @@ import copy
 import hashlib
 import json
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import unittest
 import zipfile
 from pathlib import Path
@@ -87,6 +89,43 @@ class PreviewTests(unittest.TestCase):
                     value.append(value[0])
                 with self.assertRaises(ValueError):
                     preview.select_artifacts(value, self.run)
+
+    def test_artifact_and_release_downloads_use_their_required_media_types(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                expected = (
+                    "application/vnd.github+json"
+                    if self.path.startswith("/actions/")
+                    else "application/octet-stream"
+                )
+                if self.headers.get("Accept") != expected:
+                    self.send_error(415)
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"verified-original-archive")
+
+            def log_message(self, format, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        github = preview.GitHub.__new__(preview.GitHub)
+        github.base = f"http://127.0.0.1:{server.server_port}"
+        github.headers = {"Accept": "application/vnd.github+json"}
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                for index, path in enumerate(
+                    ("/actions/artifacts/1/zip", "/releases/assets/1")
+                ):
+                    output = Path(tmp) / f"{index}.zip"
+                    github.download(path, output)
+                    self.assertEqual(b"verified-original-archive", output.read_bytes())
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
 
     def test_hash_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
