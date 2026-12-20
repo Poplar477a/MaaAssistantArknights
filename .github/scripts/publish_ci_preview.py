@@ -66,6 +66,17 @@ def select_artifacts(artifacts, run):
     return selected
 
 
+def validate_draft(release, run, tag):
+    if (
+        not release["draft"]
+        or not release["prerelease"]
+        or release["tag_name"] != tag
+        or release["target_commitish"] != run["head_sha"]
+        or release["assets"]
+    ):
+        raise ValueError("Expected an empty prerelease draft at the source CI commit")
+
+
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -252,6 +263,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-id", type=int, required=True)
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--release-id", type=int, required=True)
     parser.add_argument("--directory", type=Path, default=Path("preview-output"))
     args = parser.parse_args()
     if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY:
@@ -265,9 +277,8 @@ def main():
     tag = github.api("/git/ref/tags/" + urllib.parse.quote(args.tag, safe=""))
     if tag["object"]["type"] != "commit" or tag["object"]["sha"] != run["head_sha"]:
         raise ValueError("Existing preview tag does not match the source CI commit")
-    releases = github.api("/releases?per_page=100")
-    if any(release["tag_name"] == args.tag for release in releases):
-        raise ValueError("Preview release already exists; it will not be overwritten")
+    release = github.api(f"/releases/{args.release_id}")
+    validate_draft(release, run, args.tag)
     artifacts = select_artifacts(
         github.api(f"/actions/runs/{args.run_id}/artifacts?per_page=100")["artifacts"],
         run,
@@ -326,19 +337,7 @@ def main():
         "- SHA256SUMS.txt 与 PREVIEW-PROVENANCE.json 提供下载校验及原始 CI 来源。\n"
         "- 不发布 macOS WPF DMG：该分支构建没有生成可分发 DMG，macOS 提供 Avalonia 包。\n"
     )
-    release = github.api(
-        "/releases",
-        "POST",
-        {
-            "tag_name": args.tag,
-            "target_commitish": run["head_sha"],
-            "name": "MAA OpenVINO Preview 2026-12-20",
-            "body": body,
-            "draft": True,
-            "prerelease": True,
-            "make_latest": "false",
-        },
-    )
+    release = github.api(f"/releases/{release['id']}", "PATCH", {"body": body})
     uploaded = [github.upload(release, path) for path in sorted(packages.iterdir())]
     expected = {asset["name"]: asset["digest"] for asset in uploaded}
     draft = github.api(f"/releases/{release['id']}")

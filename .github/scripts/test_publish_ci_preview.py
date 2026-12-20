@@ -90,6 +90,27 @@ class PreviewTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     preview.select_artifacts(value, self.run)
 
+    def test_only_matching_empty_prerelease_draft_can_be_published(self):
+        release = {
+            "draft": True,
+            "prerelease": True,
+            "tag_name": "test-openvino-preview",
+            "target_commitish": "a" * 40,
+            "assets": [],
+        }
+        preview.validate_draft(release, self.run, "test-openvino-preview")
+        for field, value in (
+            ("draft", False),
+            ("prerelease", False),
+            ("target_commitish", "b" * 40),
+            ("tag_name", "other"),
+            ("assets", [{"name": "existing.zip"}]),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                preview.validate_draft(
+                    dict(release, **{field: value}), self.run, "test-openvino-preview"
+                )
+
     def test_artifact_and_release_downloads_use_their_required_media_types(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):

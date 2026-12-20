@@ -15,6 +15,10 @@ on:
         description: Existing personal preview tag at the source CI commit
         type: string
         default: "test-openvino-20261220-516fb3d"
+      draft_release_id:
+        description: Existing empty personal prerelease draft
+        type: string
+        default: ""
   pull_request:
     paths:
       - ".github/workflows/ci-avalonia.yml"
@@ -128,7 +132,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCE_RUN: ${{ inputs.source_run }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: python .github/scripts/publish_ci_preview.py --run-id "$SOURCE_RUN" --tag "$RELEASE_TAG"
+          DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+        run: python .github/scripts/publish_ci_preview.py --run-id "$SOURCE_RUN" --tag "$RELEASE_TAG" --release-id "$DRAFT_RELEASE_ID"
 
       - name: Save preview verification record
         if: always()
